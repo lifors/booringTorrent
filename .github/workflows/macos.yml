@@ -1,0 +1,56 @@
+name: macOS
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'desktop/**'
+      - 'engine/**'
+      - 'Cargo.*'
+      - 'scripts/**'
+      - '.github/workflows/macos.yml'
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'engine/**'
+      - 'Cargo.*'
+      - 'scripts/**'
+      - '.github/workflows/macos.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install stable Rust
+        run: rustup toolchain install stable --profile minimal --component rustfmt && rustup default stable
+      - run: cargo fmt --all -- --check
+      - run: cargo test --locked --workspace
+      - run: python3 -m unittest discover -s scripts -p 'test_*.py'
+
+  package:
+    needs: test
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install stable Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Build universal app and DMG
+        run: python3 scripts/build-macos.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BoringTorrent-macOS-universal
+          path: |
+            dist/macos/**/*.dmg
+            dist/macos/**/*.zip
+            dist/macos/**/SHA256SUMS.txt
+          if-no-files-found: error
